@@ -34,7 +34,7 @@ function WelcomeDialog({ model }: { model: WelcomeModel }) {
         >
           {status.saving ? t("Сохраняем…") : t("Открыть графики")}
         </button>
-        {!state.authenticated && (
+        {!state.authenticated && !state.serverManagedAuth && (
           <button
             id="welcome-connect"
             type="button"
@@ -143,7 +143,12 @@ export function WelcomeGate({ startupSettled }: { startupSettled: boolean }) {
     void model.load();
   }, [model]);
   useEffect(() => {
-    if (state.authenticated || status.hidden || state.dialog === "welcome") {
+    if (
+      state.authenticated ||
+      state.serverManagedAuth ||
+      status.hidden ||
+      state.dialog === "welcome"
+    ) {
       consumed.current = true;
       return;
     }
@@ -162,6 +167,7 @@ export function WelcomeGate({ startupSettled }: { startupSettled: boolean }) {
     controller,
     startupSettled,
     state.authenticated,
+    state.serverManagedAuth,
     state.dialog,
     state.profileTransition,
     state.ready,

@@ -3,6 +3,7 @@ import { ServerClock } from "./server-clock.js";
 import { assertBankRequest } from "./market-bank-cache.js";
 import {
   isServerManagedToken,
+  SERVER_AUTH,
   TBANK_ENDPOINTS,
   TBANK_LIMITS
 } from "../config/constants.js";
@@ -28,25 +29,49 @@ function resolveProxyWsUrl(path: string): string {
   return url.href;
 }
 
+export async function runWithServerRetries(
+  task: () => Promise<void>,
+  isCurrent: () => boolean
+): Promise<unknown> {
+  for (const delayMs of [...SERVER_AUTH.retryDelaysMs, undefined]) {
+    try {
+      await task();
+      return undefined;
+    } catch (error) {
+      if (!isCurrent()) return undefined;
+      if (delayMs === undefined) return error;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (!isCurrent()) return undefined;
+    }
+  }
+  return undefined;
+}
+
 /** Queries the backend once at startup to check whether a server-managed T-Bank key is active. */
 export async function checkServerBankAuth(signal?: AbortSignal): Promise<boolean> {
   if (typeof fetch !== "function" || typeof location === "undefined") return false;
   if (location.protocol !== "http:" && location.protocol !== "https:") return false;
-  try {
-    const response = await fetch(resolveProxyUrl(TBANK_ENDPOINTS.proxyStatusPath), {
-      method: "GET",
-      cache: "no-store",
-      credentials: "same-origin",
-      signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(TBANK_LIMITS.wsConnectTimeoutMs)])
-        : AbortSignal.timeout(TBANK_LIMITS.wsConnectTimeoutMs)
-    });
-    if (!response.ok) return false;
-    const payload: unknown = await response.json();
-    return object(payload)?.configured === true;
-  } catch {
-    return false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(resolveProxyUrl(TBANK_ENDPOINTS.proxyStatusPath), {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(TBANK_LIMITS.wsConnectTimeoutMs)])
+          : AbortSignal.timeout(TBANK_LIMITS.wsConnectTimeoutMs)
+      });
+      if (response.ok) {
+        const payload: unknown = await response.json();
+        return object(payload)?.configured === true;
+      }
+      if (response.status === 404) return false;
+    } catch {
+      if (signal?.aborted) return false;
+    }
+    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 600));
   }
+  return false;
 }
 
 function delay(ms: number, signal: AbortSignal): Promise<void> {

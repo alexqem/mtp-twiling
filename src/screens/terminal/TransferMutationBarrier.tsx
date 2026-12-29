@@ -5,7 +5,11 @@ import { useTerminal } from "./context.js";
 /** Keep account/logout/Google disconnect usable while portable mutations are suspended. */
 export function TransferMutationBarrier() {
   const { state } = useTerminal(),
-    blocked = !!(state.profileTransition || state.importingBackup || state.importRecoveryRequired);
+    blocked = !!(
+      (state.ready && state.profileTransition) ||
+      state.importingBackup ||
+      state.importRecoveryRequired
+    );
   useEffect(() => {
     if (!blocked) return;
     const nodes = [

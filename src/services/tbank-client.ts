@@ -137,10 +137,13 @@ export class TBankClient extends EventTarget {
     return this.transport.request(service, method, body, signal);
   }
   async start(): Promise<BankSnapshot> {
+    const serverManaged = isServerManagedToken(this.token);
     this.owner =
       this.workspaceOwner ??
-      (isServerManagedToken(this.token) ? SERVER_AUTH.ownerKey : await profileKey(this.token));
-    await this.request("MarketDataService", "GetLastPrices", { instrumentId: ["SBER_TQBR"] });
+      (serverManaged ? SERVER_AUTH.ownerKey : await profileKey(this.token));
+    if (!serverManaged) {
+      await this.request("MarketDataService", "GetLastPrices", { instrumentId: ["SBER_TQBR"] });
+    }
     this.authenticated = true;
     const cached = await this.cache.loadMarket(this.owner);
     if (cached?.rows.length) {
@@ -196,7 +199,7 @@ export class TBankClient extends EventTarget {
     this.dayBases.seed(close.status === "fulfilled" ? close.value.closePrices : []);
     applyQuoteSnapshot(this.rows, cached?.rows ?? [], prices.value.lastPrices, this.serverNow());
     for (const row of this.rows) this.dayBases.update(row);
-    await this.dayBases.settled();
+    if (!serverManaged) await this.dayBases.settled();
     this.updatedAt = new Date().toISOString();
     this.notify();
     await this.cache.saveMarket(this.owner, { rows: this.rows, at: Date.now() });

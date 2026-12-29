@@ -53,7 +53,9 @@ export function ChartPanel({
     price = metrics.find((metric) => metric.key === "price"),
     headingHeight = price ? Math.max(0, price.height - scrollTop - 2) : undefined,
     available = marketAvailable(state),
-    startingUp = !available && (state.watchlistStartup === "loading" || !state.ready),
+    startingUp =
+      !available &&
+      (state.watchlistStartup === "loading" || !state.ready || !!state.serverManagedAuth),
     p = state.preferences,
     row = selectedMarketRow(state.rows, p),
     ohlcMode = ohlcDisplayMode(p.chartSettings),
@@ -258,13 +260,23 @@ export function ChartPanel({
                         ? t("Нажмите + в списке котировок, чтобы открыть график.")
                         : systemText(state.historyHelp)}
                 </p>
-                {!available && !startingUp && slot === 1 && (
+                {!available && !startingUp && !state.serverManagedAuth && slot === 1 && (
                   <button
                     id="connect-chart"
                     className="primary-button"
                     onClick={() => controller.setDialog("account")}
                   >
                     {t("Подключить API")}
+                  </button>
+                )}
+                {!available && state.serverManagedAuth && state.ready && slot === 1 && (
+                  <button
+                    className="primary-button"
+                    onClick={() => {
+                      void controller.start();
+                    }}
+                  >
+                    {t("Повторить загрузку")}
                   </button>
                 )}
                 {available && !state.rows.length && (

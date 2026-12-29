@@ -21,7 +21,50 @@ export interface ProxySocketData {
 }
 
 const CACHEABLE_CATALOG_METHODS = new Set(["Shares", "Futures", "Indicatives", "Currencies"]);
+const CATALOG_INSTRUMENT_FIELDS = [
+  "ticker",
+  "name",
+  "uid",
+  "instrumentUid",
+  "figi",
+  "classCode",
+  "exchange",
+  "realExchange",
+  "currency",
+  "expirationDate",
+  "first1minCandleDate",
+  "first1dayCandleDate",
+  "firstTradeDate",
+  "instrumentType",
+  "instrumentKind",
+  "minPriceIncrement"
+] as const;
+const BRAND_FIELDS = ["logoName", "logoBaseColor", "textColor"] as const;
 const catalogCache = new Map<string, { body: string; at: number }>();
+
+function compactCatalogPayload(payload: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(payload.instruments)) return payload;
+  const compact: Record<string, unknown>[] = [];
+  for (const item of payload.instruments) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const raw = item as Record<string, unknown>;
+    const entry: Record<string, unknown> = {};
+    for (const key of CATALOG_INSTRUMENT_FIELDS) {
+      if (raw[key] !== undefined) entry[key] = raw[key];
+    }
+    const brand = raw.brand;
+    if (brand && typeof brand === "object" && !Array.isArray(brand)) {
+      const compactBrand: Record<string, unknown> = {};
+      for (const bKey of BRAND_FIELDS) {
+        const val = (brand as Record<string, unknown>)[bKey];
+        if (val !== undefined) compactBrand[bKey] = val;
+      }
+      entry.brand = compactBrand;
+    }
+    compact.push(entry);
+  }
+  return { instruments: compact };
+}
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
@@ -53,7 +96,25 @@ export function handleTBankStatus(token: string | null): Response {
 
 export function warmUpTBankCache(token: string | null): void {
   if (!token) return;
-  void getContinuousCoffeeState(token).catch(() => undefined);
+  const warmupCalls: [string, Record<string, unknown>][] = [
+    ["Futures", { instrumentStatus: "INSTRUMENT_STATUS_BASE" }],
+    ["Indicatives", {}],
+    ["Currencies", { instrumentStatus: "INSTRUMENT_STATUS_ALL" }],
+    ["Shares", { instrumentStatus: "INSTRUMENT_STATUS_ALL" }]
+  ];
+  void (async () => {
+    await getContinuousCoffeeState(token).catch(() => undefined);
+    for (const [method, body] of warmupCalls) {
+      const req = new Request(`http://localhost${API_ROUTES.restPrefix}InstrumentsService/${method}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      await handleTBankRest(req, `${API_ROUTES.restPrefix}InstrumentsService/${method}`, token).catch(
+        () => undefined
+      );
+    }
+  })();
 }
 
 export async function handleTBankRest(
@@ -164,7 +225,9 @@ export async function handleTBankRest(
       if (service === "InstrumentsService" && method === "Futures") {
         const state = await getContinuousCoffeeState(token);
         const enriched = injectContinuousIntoFuturesPayload(parseJsonObject(responseBody), state);
-        responseBody = JSON.stringify(enriched);
+        responseBody = JSON.stringify(compactCatalogPayload(enriched));
+      } else if (service === "InstrumentsService" && CACHEABLE_CATALOG_METHODS.has(method)) {
+        responseBody = JSON.stringify(compactCatalogPayload(parseJsonObject(responseBody)));
       } else if (service === "InstrumentsService" && method === "FindInstrument") {
         const state = await getContinuousCoffeeState(token);
         const query = typeof bodyObj.query === "string" ? bodyObj.query : "";

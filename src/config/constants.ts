@@ -11,7 +11,8 @@ export const APP_BRAND = {
 export const SERVER_AUTH = {
   tokenSentinel: "__server_managed__",
   accountName: "T-Bank",
-  ownerKey: "server-tbank"
+  ownerKey: "server-tbank",
+  retryDelaysMs: [1500, 3000, 6000]
 } as const;
 
 export const TBANK_ENDPOINTS = {

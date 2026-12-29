@@ -9,6 +9,7 @@ self.addEventListener("install", (event) => {
       .then((cache) =>
         cache.addAll(ASSETS.map((path) => new URL(path, self.registration.scope).href))
       )
+      .then(() => self.skipWaiting())
   );
 });
 self.addEventListener("activate", (event) => {
@@ -49,9 +50,16 @@ self.addEventListener("fetch", (event) => {
           throw error;
         }
       }
-      // Only the app entry aliases the shell. Documents and assets keep their exact response.
-      if (event.request.mode === "navigate" && url.pathname === scope.pathname)
+      // Network-first for navigation so new deployments activate immediately online.
+      if (event.request.mode === "navigate" && url.pathname === scope.pathname) {
+        try {
+          const fresh = await fetch(event.request, { cache: "no-cache" });
+          if (fresh.ok) return fresh;
+        } catch {
+          /* Fall back to cached app shell offline. */
+        }
         return (await cache.match(new URL("index.html", scope).href)) || fetch(event.request);
+      }
       return (await cache.match(event.request, { ignoreSearch: true })) || fetch(event.request);
     })()
   );

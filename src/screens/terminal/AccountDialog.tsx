@@ -23,7 +23,11 @@ export function AccountDialog() {
   return (
     <Modal
       id="account-dialog"
-      title={state.authenticated ? t("Ваш личный аккаунт") : t("Подключите свой аккаунт")}
+      title={
+        state.authenticated || state.serverManagedAuth
+          ? t("Ваш личный аккаунт")
+          : t("Подключите свой аккаунт")
+      }
       onClose={() => controller.setDialog(null)}
     >
       <nav className="account-sections" aria-label={t("Разделы настроек")}>
@@ -47,14 +51,20 @@ export function AccountDialog() {
         ))}
       </nav>
       <div className="account-section" id="account-section-account" hidden={section !== "account"}>
-        {state.authenticated && (
+        {(state.authenticated || state.serverManagedAuth) && (
           <div
             className="bank-connection-status"
             data-connected={state.status === "connected"}
             role="status"
           >
             <strong>
-              {t(state.status === "connected" ? "Т‑Банк подключён" : "Аккаунт Т‑Банка настроен")}
+              {t(
+                state.status === "connected"
+                  ? "Т‑Банк подключён"
+                  : state.serverManagedAuth
+                    ? "Подключаемся к серверу Т‑Банка…"
+                    : "Аккаунт Т‑Банка настроен"
+              )}
             </strong>
             <p>
               {state.status === "connected"
@@ -63,7 +73,7 @@ export function AccountDialog() {
                   ? systemText(state.error)
                   : t("Восстанавливаем связь с сервисом котировок")}
             </p>
-            <span>{state.name}</span>
+            <span>{state.name || "T-Bank"}</span>
           </div>
         )}
         {state.authenticated && !editingKey && !state.serverManagedAuth && (

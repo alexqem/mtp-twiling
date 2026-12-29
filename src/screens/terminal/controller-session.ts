@@ -10,7 +10,7 @@ import { orderedWatchlistRows } from "../../model/watchlist-sections.js";
 import type { Candle } from "../../model/types.js";
 import { DEFAULT_CHART_SETTINGS } from "./state.js";
 import type { TerminalPreferences } from "./state.js";
-import { checkServerBankAuth } from "../../services/tbank-transport.js";
+import { checkServerBankAuth, runWithServerRetries } from "../../services/tbank-transport.js";
 import { loadChartPreferencesCookie } from "../../services/chart-settings-cookie.js";
 import { resolveIndicatorFlags, SERVER_AUTH } from "../../config/constants.js";
 import { defaultPreferences, errorText } from "./controller-bridge.js";
@@ -116,19 +116,20 @@ export class TerminalSession {
       }
     });
     try {
-      const serverManaged = await checkServerBankAuth();
-      if (!this.current(lifecycle, activation)) return;
-      if (serverManaged) {
-        activation++;
-        try {
+      if (await checkServerBankAuth()) {
+        if (!this.current(lifecycle, activation)) return;
+        this.bridge.update({ serverManagedAuth: true });
+        const failed = await runWithServerRetries(async () => {
+          activation++;
           await this.activate(SERVER_AUTH.tokenSentinel, SERVER_AUTH.accountName, lifecycle);
-          if (!this.current(lifecycle, activation)) return;
-          this.bridge.update({ ready: true, serverManagedAuth: true });
-          return;
-        } catch (error) {
-          if (!this.current(lifecycle, activation)) return;
-          this.bridge.notify(errorText(error));
+        }, () => this.current(lifecycle, activation));
+        if (!this.current(lifecycle, activation)) return;
+        this.bridge.update({ ready: true, serverManagedAuth: true });
+        if (failed !== undefined) {
+          this.failWatchlistStartup();
+          this.bridge.notify(errorText(failed));
         }
+        return;
       }
       const session = await storage.restoreSession();
       if (!this.current(lifecycle, activation)) return;
