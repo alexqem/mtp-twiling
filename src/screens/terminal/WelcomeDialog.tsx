@@ -5,6 +5,7 @@ import { t } from "../../i18n/messages.js";
 import { Modal } from "./Modal.js";
 import { ServiceLinks } from "./ServiceLinks.js";
 import { useTerminal } from "./context.js";
+import { APP_BRAND } from "../../config/constants.js";
 
 function WelcomeDialog({ model }: { model: WelcomeModel }) {
   const { controller, state } = useTerminal(),
@@ -18,7 +19,7 @@ function WelcomeDialog({ model }: { model: WelcomeModel }) {
     });
   };
   return (
-    <Modal id="welcome-dialog" title="MTP Twiling" onClose={() => finish()}>
+    <Modal id="welcome-dialog" title={APP_BRAND.name} onClose={() => finish()}>
       <div className="welcome-intro">
         <p className="welcome-lead">{t("Графики, индикаторы и разметка.")}</p>
         <p>{t(state.authenticated ? "Т‑Банк подключён" : "Bybit и OKX — без ключа банка.")}</p>
@@ -117,7 +118,7 @@ function WelcomeDialog({ model }: { model: WelcomeModel }) {
               )}
             </p>
           </section>
-          <p className="welcome-help-note">{t("Помощь всегда доступна в меню MTP Twiling.")}</p>
+          <p className="welcome-help-note">{t("Помощь всегда доступна в меню MTP Terminal.")}</p>
         </div>
       </details>
       <ServiceLinks

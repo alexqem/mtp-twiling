@@ -8,8 +8,11 @@ import { migrateCandlePalette } from "../../model/candle-palette.js";
 import { pinSelectedInstrument, selectedMarketRow } from "../../model/selected-instrument.js";
 import { orderedWatchlistRows } from "../../model/watchlist-sections.js";
 import type { Candle } from "../../model/types.js";
-import { DEFAULT_CHART_SETTINGS, DEFAULT_INDICATORS } from "./state.js";
+import { DEFAULT_CHART_SETTINGS } from "./state.js";
 import type { TerminalPreferences } from "./state.js";
+import { checkServerBankAuth } from "../../services/tbank-transport.js";
+import { loadChartPreferencesCookie } from "../../services/chart-settings-cookie.js";
+import { resolveIndicatorFlags, SERVER_AUTH } from "../../config/constants.js";
 import { defaultPreferences, errorText } from "./controller-bridge.js";
 import type { SessionBridge } from "./controller-bridge.js";
 import { DEVICE_OWNER, prepareDeviceWorkspace } from "../../services/workspace-identity.js";
@@ -74,14 +77,20 @@ export class TerminalSession {
     if (owner !== DEVICE_OWNER) await storage.migrateLegacy(owner, name);
     if (!valid()) throw cancelled();
     const saved = await storage.loadPreferences(owner),
+      cookieSaved = loadChartPreferencesCookie(),
+      merged = cookieSaved ? { ...saved, ...cookieSaved } : saved,
       defaults = defaultPreferences();
     if (!valid()) throw cancelled();
     return {
       ...defaults,
-      ...saved,
-      ...displayPreferences(saved),
-      indicators: { ...DEFAULT_INDICATORS, ...saved.indicators },
-      chartSettings: { ...DEFAULT_CHART_SETTINGS, ...migrateCandlePalette(saved.chartSettings) }
+      ...merged,
+      ...displayPreferences(merged),
+      indicators: resolveIndicatorFlags(merged.indicators),
+      chartSettings: {
+        ...DEFAULT_CHART_SETTINGS,
+        ...migrateCandlePalette(saved.chartSettings),
+        ...(cookieSaved?.chartSettings ? migrateCandlePalette(cookieSaved.chartSettings) : {})
+      }
     };
   }
   async start(): Promise<void> {
@@ -107,6 +116,20 @@ export class TerminalSession {
       }
     });
     try {
+      const serverManaged = await checkServerBankAuth();
+      if (!this.current(lifecycle, activation)) return;
+      if (serverManaged) {
+        activation++;
+        try {
+          await this.activate(SERVER_AUTH.tokenSentinel, SERVER_AUTH.accountName, lifecycle);
+          if (!this.current(lifecycle, activation)) return;
+          this.bridge.update({ ready: true, serverManagedAuth: true });
+          return;
+        } catch (error) {
+          if (!this.current(lifecycle, activation)) return;
+          this.bridge.notify(errorText(error));
+        }
+      }
       const session = await storage.restoreSession();
       if (!this.current(lifecycle, activation)) return;
       activation++;

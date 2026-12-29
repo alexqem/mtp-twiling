@@ -30,6 +30,7 @@ self.addEventListener("fetch", (event) => {
     event.request.method !== "GET" ||
     url.origin !== scope.origin ||
     !url.pathname.startsWith(scope.pathname) ||
+    url.pathname.startsWith(new URL("api/", scope).pathname) ||
     url.pathname.endsWith("/version.json")
   )
     return;

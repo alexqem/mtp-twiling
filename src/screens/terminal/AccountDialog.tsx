@@ -66,14 +66,14 @@ export function AccountDialog() {
             <span>{state.name}</span>
           </div>
         )}
-        {state.authenticated && !editingKey && (
+        {state.authenticated && !editingKey && !state.serverManagedAuth && (
           <button type="button" className="account-edit-key" onClick={() => setEditingKey(true)}>
             {t("Изменить API-ключ")}
           </button>
         )}
         <form
           id="account-form"
-          hidden={state.authenticated && !editingKey}
+          hidden={state.serverManagedAuth || (state.authenticated && !editingKey)}
           onSubmit={(e) => {
             e.preventDefault();
             const input = token;
@@ -168,7 +168,7 @@ export function AccountDialog() {
             </button>
           )}
         </form>
-        {state.authenticated && (
+        {state.authenticated && !state.serverManagedAuth && (
           <button
             type="button"
             id="logout-button"
@@ -196,7 +196,11 @@ export function AccountDialog() {
         <BackupTransferSettings active={section === "transfer"} />
       </div>
       <ServiceLinks onHelp={() => controller.setDialog("welcome")} />
-      <span className="dialog-footer">{t("Ключ банка — на устройстве. Облако — по желанию.")}</span>
+      <span className="dialog-footer">
+        {state.serverManagedAuth
+          ? t("Котировки Т‑Банка подключены на сервере. Настройки графиков сохраняются в cookies.")
+          : t("Ключ банка — на устройстве. Облако — по желанию.")}
+      </span>
     </Modal>
   );
 }

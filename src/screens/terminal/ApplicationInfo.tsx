@@ -2,6 +2,7 @@ import { selectApplicationInfoState } from "./terminal-state-selection.js";
 import { shallowEqual } from "./snapshot-selector.js";
 import { t, systemText } from "../../i18n/messages.js";
 import { APP_VERSION, BUILD_ID } from "../../generated/app-version.js";
+import { APP_BRAND } from "../../config/constants.js";
 import { useTerminal } from "./context.js";
 
 export function ApplicationInfo() {
@@ -10,7 +11,7 @@ export function ApplicationInfo() {
     <details className="application-info">
       <summary>{t("О приложении и подключении")}</summary>
       <p>
-        mtp.twiling.ru · v{APP_VERSION} · {BUILD_ID}
+        {APP_BRAND.name} · v{APP_VERSION} · {BUILD_ID}
       </p>
       <p>
         {state.error

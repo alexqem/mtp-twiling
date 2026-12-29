@@ -1,4 +1,5 @@
 import { t } from "../../i18n/messages.js";
+import { APP_BRAND } from "../../config/constants.js";
 
 export function ServiceLinks({
   onHelp,
@@ -14,7 +15,7 @@ export function ServiceLinks({
           {helpLabel}
         </button>
       )}
-      <a href="https://github.com/twilingway/mtp-twiling" target="_blank" rel="noopener noreferrer">
+      <a href={APP_BRAND.repoUrl} target="_blank" rel="noopener noreferrer">
         GitHub
       </a>
       <a

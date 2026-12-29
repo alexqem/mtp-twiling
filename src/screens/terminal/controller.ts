@@ -1,4 +1,5 @@
 import * as storage from "../../services/storage-v2.js";
+import { saveChartPreferencesCookie } from "../../services/chart-settings-cookie.js";
 import { setDisplayPreferences } from "../../i18n/preferences.js";
 import type { MarketClient } from "../../services/market-client.js";
 import type { BackupImportOptions } from "../../model/backup-import.js";
@@ -201,6 +202,7 @@ export class TerminalController {
     this.toastTimer = setTimeout(() => this.update({ toast: "" }), 5000);
   };
   private async savePreferences(): Promise<void> {
+    saveChartPreferencesCookie(this.state.preferences);
     await storage.savePreferences(this.state.owner, this.state.preferences);
   }
   saveView = (): Promise<void> => saveControllerView(this);

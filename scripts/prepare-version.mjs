@@ -22,6 +22,7 @@ export async function prepareVersion(projectRoot = root) {
   const version = JSON.parse(await readFile(join(projectRoot, "package.json"), "utf8")).version;
   const source = [
     ...(await inputs(join(projectRoot, "src"))),
+    ...(await inputs(join(projectRoot, "server"))),
     ...(await inputs(join(projectRoot, "public")))
   ]
     .filter((file) => !file.endsWith(".js") && !file.endsWith("version.json"))
@@ -34,14 +35,11 @@ export async function prepareVersion(projectRoot = root) {
   }
   for (const file of [
     "package.json",
-    "pnpm-lock.yaml",
     "scripts/build.mjs",
     "scripts/browser-build-config.mjs",
     "scripts/lightweight-native-rect-plugin.mjs",
     "scripts/prepare-version.mjs",
     "scripts/service-worker.template.js",
-    "server.mjs",
-    "deploy/static/nginx.conf",
     "tsconfig.json"
   ]) {
     hash.update(file);

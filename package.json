@@ -1,24 +1,22 @@
 {
-  "name": "mtp-twiling",
+  "name": "mtp-terminal",
   "version": "0.3.74",
   "private": true,
   "type": "module",
-  "description": "Личный браузерный терминал с прямым T‑Invest API и локальными сохранениями",
+  "description": "Веб-терминал графиков и котировок Т‑Инвестиций, Bybit и OKX с серверным прокси, куками настроек и MTP по умолчанию (форк twilingway/mtp-twiling)",
   "engines": {
-    "node": ">=22.21.0"
+    "bun": ">=1.2.0"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "start": "node server.mjs",
-    "typecheck": "node scripts/prepare-version.mjs && tsc --noEmit",
-    "build": "pnpm typecheck && node scripts/build.mjs",
-    "test": "pnpm build && node --test --test-concurrency=1 test/*.test.mjs",
-    "lint": "node scripts/prepare-version.mjs && eslint src --max-warnings 0",
-    "format": "prettier --write src scripts server.mjs public/*.css public/*.html public/*.webmanifest public/*.svg *.json docs openspec",
-    "format:check": "prettier --check src scripts server.mjs public/*.css public/*.html public/*.webmanifest public/*.svg *.json docs openspec",
-    "check": "pnpm format:check && pnpm lint && pnpm test",
-    "spec": "node scripts/spec.mjs",
-    "spec:validate": "node scripts/spec.mjs validate --all --strict"
+    "dev": "bun run server/index.ts",
+    "start": "bun run dist/server.js",
+    "typecheck": "bun scripts/prepare-version.mjs && bunx tsc --noEmit",
+    "build": "bun run typecheck && bun scripts/build.mjs",
+    "test": "bun run build && node --test --test-concurrency=1 test/*.test.mjs",
+    "lint": "bun scripts/prepare-version.mjs && bunx eslint src --max-warnings 0",
+    "format": "bunx prettier --write src server scripts public/*.css public/*.html public/*.webmanifest public/*.svg *.json",
+    "format:check": "bunx prettier --check src server scripts public/*.css public/*.html public/*.webmanifest public/*.svg *.json",
+    "check": "bun run format:check && bun run lint && bun run test"
   },
   "dependencies": {
     "klinecharts": "9.8.12",
@@ -38,6 +36,5 @@
     "prettier": "3.10.1",
     "typescript": "6.0.2",
     "typescript-eslint": "8.74.0"
-  },
-  "packageManager": "pnpm@10.34.5"
+  }
 }

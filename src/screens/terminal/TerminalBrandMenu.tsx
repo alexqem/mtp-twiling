@@ -10,8 +10,9 @@ import { MobileChartTools } from "./MobileChartTools.js";
 import { ChartRangeControl } from "./intervals/ChartRangeControl.js";
 import { ClockZoneControl } from "./ClockZoneControl.js";
 import { useMobileLayout } from "./use-mobile-layout.js";
+import { APP_BRAND } from "../../config/constants.js";
 
-const brand = "МТП Twiling";
+const brand = APP_BRAND.name;
 
 interface BrandState {
   profileTransition?: boolean | undefined;

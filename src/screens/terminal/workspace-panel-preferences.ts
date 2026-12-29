@@ -2,8 +2,13 @@ import { isProfilePreferences } from "../../model/backup-format.js";
 import { nativeTimeframe } from "../../model/intervals/native-timeframes.js";
 import type { MarketProviderRef } from "../../model/market-provider.js";
 import { THEME_PALETTES, terminalTheme } from "../../model/theme.js";
-import type { ChartSettings, IndicatorFlags } from "../../model/types.js";
+import type { ChartSettings } from "../../model/types.js";
 import type { TerminalPreferences } from "./state.js";
+import { resolveIndicatorFlags } from "../../config/constants.js";
+import {
+  loadPanelPreferencesCookie,
+  savePanelPreferencesCookie
+} from "../../services/chart-settings-cookie.js";
 import { nativeInterval } from "../../services/providers/bybit/market.js";
 import { okxNativeInterval } from "../../services/providers/okx/market.js";
 import {
@@ -40,15 +45,6 @@ export function validatePanelTimeframe(
   if (provider === "bybit") nativeInterval(timeframe);
   if (provider === "okx") okxNativeInterval(timeframe);
 }
-
-const noIndicators: IndicatorFlags = {
-  ma: false,
-  ema: false,
-  volume: false,
-  mtp160: false,
-  mtp440: false,
-  mtp640: false
-};
 
 function storageKey(owner: string, slot: number, field: "instrument" | "preferences"): string {
   return `mtp:workspace:${JSON.stringify([owner, slot])}:${field}`;
@@ -109,11 +105,14 @@ export function loadPanelPreferences(
   slot: number,
   initial: TerminalPreferences
 ): PanelPreferences {
-  let saved: unknown;
-  try {
-    saved = JSON.parse(read(owner, slot, "preferences") ?? "null");
-  } catch {
-    // A damaged local snapshot does not affect profile preferences.
+  const fromCookie = loadPanelPreferencesCookie(slot);
+  let saved: unknown = fromCookie;
+  if (!saved) {
+    try {
+      saved = JSON.parse(read(owner, slot, "preferences") ?? "null");
+    } catch {
+      // A damaged local snapshot does not affect profile preferences.
+    }
   }
   const value = isProfilePreferences(saved) ? saved : null;
   const favorites = value?.favoriteIntervals ?? initial.favoriteIntervals;
@@ -125,7 +124,7 @@ export function loadPanelPreferences(
     timeframe: value?.timeframe ?? initial.timeframe,
     rangeDays: value?.rangeDays ?? initial.rangeDays,
     engine: value?.engine ?? initial.engine,
-    indicators: { ...noIndicators, ...value?.indicators },
+    indicators: resolveIndicatorFlags(value?.indicators),
     chartSettings: appearance,
     ...(favorites && { favoriteIntervals: favorites }),
     ...(value?.technicalIndicators && { technicalIndicators: value.technicalIndicators }),
@@ -135,5 +134,6 @@ export function loadPanelPreferences(
 }
 
 export function savePanelPreferences(owner: string, slot: number, value: PanelPreferences): void {
+  savePanelPreferencesCookie(slot, value);
   write(owner, slot, "preferences", JSON.stringify(value));
 }

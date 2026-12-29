@@ -2,10 +2,12 @@ node_modules/
 .pnpm-store/
 .browser-artifacts/
 .secrets/
+.tbank
 .env
 .env.*
 !.env.example
 artifacts/
+dist/
 *.log
 public/vendor/
 

@@ -1,16 +1,54 @@
 import { object } from "./types.js";
 import { ServerClock } from "./server-clock.js";
 import { assertBankRequest } from "./market-bank-cache.js";
+import {
+  isServerManagedToken,
+  TBANK_ENDPOINTS,
+  TBANK_LIMITS
+} from "../config/constants.js";
 
-const BASE = "https://invest-public-api.tbank.ru/rest/tinkoff.public.invest.api.contract.v1.";
-const STREAM =
-  "wss://invest-public-api.tbank.ru/ws/tinkoff.public.invest.api.contract.v1.MarketDataStreamService/MarketDataStream";
 interface TransportCallbacks {
   connecting: () => void;
   open: () => void;
   data: (message: Record<string, unknown>) => void;
   error: (message: string) => void;
 }
+
+function resolveProxyUrl(path: string): string {
+  const relative = path.startsWith("/") ? path.slice(1) : path;
+  if (typeof document !== "undefined" && document.baseURI) {
+    return new URL(relative, document.baseURI).href;
+  }
+  return path;
+}
+
+function resolveProxyWsUrl(path: string): string {
+  const url = new URL(resolveProxyUrl(path));
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url.href;
+}
+
+/** Queries the backend once at startup to check whether a server-managed T-Bank key is active. */
+export async function checkServerBankAuth(signal?: AbortSignal): Promise<boolean> {
+  if (typeof fetch !== "function" || typeof location === "undefined") return false;
+  if (location.protocol !== "http:" && location.protocol !== "https:") return false;
+  try {
+    const response = await fetch(resolveProxyUrl(TBANK_ENDPOINTS.proxyStatusPath), {
+      method: "GET",
+      cache: "no-store",
+      credentials: "same-origin",
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(TBANK_LIMITS.wsConnectTimeoutMs)])
+        : AbortSignal.timeout(TBANK_LIMITS.wsConnectTimeoutMs)
+    });
+    if (!response.ok) return false;
+    const payload: unknown = await response.json();
+    return object(payload)?.configured === true;
+  } catch {
+    return false;
+  }
+}
+
 function delay(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -28,6 +66,7 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener("abort", abort, { once: true });
   });
 }
+
 export class BankError extends Error {
   constructor(
     message: string,
@@ -38,7 +77,7 @@ export class BankError extends Error {
   }
 }
 
-/** Browser-only REST rate queue and reconnecting market-data WebSocket. */
+/** REST rate queue and reconnecting market-data WebSocket (direct or server-proxied). */
 export class BankTransport {
   closed = false;
   private socket: WebSocket | null = null;
@@ -54,16 +93,43 @@ export class BankTransport {
   private healthTimer: ReturnType<typeof setInterval> | undefined;
   private readonly lifetime = new AbortController();
   private readonly clock = new ServerClock();
+  private readonly serverManaged: boolean;
+
   constructor(
     private readonly token: string,
     private readonly callbacks: TransportCallbacks
-  ) {}
+  ) {
+    this.serverManaged = isServerManagedToken(token);
+  }
+
   serverNow(): number {
     return this.clock.now(Date.now());
   }
+
   get clockOffset(): number | null {
     return this.clock.offset;
   }
+
+  private restUrl(service: string, method: string): string {
+    return this.serverManaged
+      ? resolveProxyUrl(`${TBANK_ENDPOINTS.proxyRestPrefix}${service}/${method}`)
+      : `${TBANK_ENDPOINTS.restBase}${service}/${method}`;
+  }
+
+  private restHeaders(): Record<string, string> {
+    return this.serverManaged
+      ? { "Content-Type": "application/json" }
+      : { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" };
+  }
+
+  private openSocket(): WebSocket {
+    return this.serverManaged
+      ? new WebSocket(resolveProxyWsUrl(TBANK_ENDPOINTS.proxyWsPath), [
+          TBANK_ENDPOINTS.wsSubprotocol
+        ])
+      : new WebSocket(TBANK_ENDPOINTS.streamUrl, [TBANK_ENDPOINTS.wsSubprotocol, this.token]);
+  }
+
   request(
     service: string,
     method: string,
@@ -77,17 +143,20 @@ export class BankTransport {
     const run = async (): Promise<Record<string, unknown>> => {
       if (this.closed || requestSignal.aborted) throw new DOMException("Отключено", "AbortError");
       await delay(Math.max(0, this.nextRequest - Date.now()), requestSignal);
-      this.nextRequest = Date.now() + 200;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      this.nextRequest = Date.now() + TBANK_LIMITS.requestIntervalMs;
+      for (let attempt = 0; attempt < TBANK_LIMITS.maxRetries; attempt++) {
         let response: Response;
         try {
-          response = await fetch(BASE + service + "/" + method, {
+          response = await fetch(this.restUrl(service, method), {
             method: "POST",
-            mode: "cors",
-            credentials: "omit",
-            headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
+            mode: this.serverManaged ? "same-origin" : "cors",
+            credentials: this.serverManaged ? "same-origin" : "omit",
+            headers: this.restHeaders(),
             body: JSON.stringify(body),
-            signal: AbortSignal.any([requestSignal, AbortSignal.timeout(20000)]),
+            signal: AbortSignal.any([
+              requestSignal,
+              AbortSignal.timeout(TBANK_LIMITS.requestTimeoutMs)
+            ]),
             redirect: "error"
           });
         } catch (error) {
@@ -98,14 +167,23 @@ export class BankTransport {
           )
             throw error;
           throw new BankError(
-            "Браузер не смог подключиться к Т‑Банку. Проверьте сеть и доверие сертификату банка.",
+            this.serverManaged
+              ? "Не удалось связаться с сервером котировок Т‑Банка."
+              : "Браузер не смог подключиться к Т‑Банку. Проверьте сеть и доверие сертификату банка.",
             "NETWORK"
           );
         }
-        if (response.status === 429 && attempt < 2) {
-          const retryAfter = Number(response.headers.get("retry-after") || 5);
+        if (response.status === 429 && attempt < TBANK_LIMITS.maxRetries - 1) {
+          const retryAfter = Number(
+            response.headers.get("retry-after") || TBANK_LIMITS.defaultRetryAfterSec
+          );
           await delay(
-            Math.min(60000, (Number.isFinite(retryAfter) ? retryAfter : 5) * 1000 * (attempt + 1)),
+            Math.min(
+              TBANK_LIMITS.maxRetryMs,
+              (Number.isFinite(retryAfter) ? retryAfter : TBANK_LIMITS.defaultRetryAfterSec) *
+                1000 *
+                (attempt + 1)
+            ),
             requestSignal
           );
           continue;
@@ -136,6 +214,7 @@ export class BankTransport {
     );
     return result;
   }
+
   connect(): void {
     if (this.closed || this.terminalAuth || Date.now() < this.reconnectDeadline) return;
     this.clock.reset();
@@ -147,20 +226,19 @@ export class BankTransport {
     if (this.closed || this.terminalAuth) return;
     let socket: WebSocket;
     try {
-      socket = new WebSocket(STREAM, ["json", this.token]);
+      socket = this.openSocket();
     } catch {
-      this.scheduleReconnect(1000);
+      this.scheduleReconnect(TBANK_LIMITS.wsReconnectBaseMs);
       return;
     }
     this.socket = socket;
-    this.connectDeadline = Date.now() + 10_000;
+    this.connectDeadline = Date.now() + TBANK_LIMITS.wsConnectTimeoutMs;
     let opened = false;
     socket.onopen = () => {
       if (this.closed || socket !== this.socket || opened) return;
       opened = true;
       this.lastMessage = Date.now();
       this.retry = 0;
-      // Request one fresh clock sample instead of waiting for the server's default ping period.
       this.send({ ping: { time: new Date(this.lastMessage).toISOString() } });
       this.callbacks.open();
     };
@@ -186,23 +264,28 @@ export class BankTransport {
     };
     socket.onclose = (event) => {
       if (this.closed || socket !== this.socket) return;
-      this.terminalAuth = event.code === 4016;
+      this.terminalAuth = event.code === TBANK_LIMITS.wsAuthCloseCode;
       this.retireSocket();
       if (!this.terminalAuth)
         this.scheduleReconnect(
-          event.code === 4008
-            ? 60000
-            : Math.min(30000, 1000 * 2 ** this.retry++) + Math.random() * 500
+          event.code === TBANK_LIMITS.wsRateLimitCloseCode
+            ? TBANK_LIMITS.wsRateLimitMs
+            : Math.min(
+                TBANK_LIMITS.wsReconnectMaxMs,
+                TBANK_LIMITS.wsReconnectBaseMs * 2 ** this.retry++
+              ) +
+                Math.random() * TBANK_LIMITS.wsReconnectJitterMs
         );
       this.callbacks.error(
-        event.code === 4016
+        event.code === TBANK_LIMITS.wsAuthCloseCode
           ? "Токен недействителен или отозван."
           : "Поток прерван. Переподключаемся…"
       );
     };
     clearInterval(this.healthTimer);
-    this.healthTimer = setInterval(() => this.wake(), 15000);
+    this.healthTimer = setInterval(() => this.wake(), TBANK_LIMITS.wsHealthIntervalMs);
   }
+
   wake(): void {
     if (this.closed || this.terminalAuth) return;
     const now = Date.now();
@@ -212,11 +295,12 @@ export class BankTransport {
     if (
       socket &&
       (socket.readyState === 1 || socket.readyState === 2) &&
-      now - this.lastMessage < 45000
+      now - this.lastMessage < TBANK_LIMITS.wsStaleMs
     )
       return;
     this.connect();
   }
+
   private scheduleReconnect(delayMs: number): void {
     clearTimeout(this.reconnectTimer);
     const generation = this.generation;
@@ -227,6 +311,7 @@ export class BankTransport {
       this.connect();
     }, delayMs);
   }
+
   private retireSocket(): void {
     this.generation++;
     clearInterval(this.healthTimer);
@@ -241,9 +326,11 @@ export class BankTransport {
       /* The retired socket has no owner callbacks. */
     }
   }
+
   send(data: object): void {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(data));
   }
+
   close(): void {
     this.closed = true;
     this.clock.reset();

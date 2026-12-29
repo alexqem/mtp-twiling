@@ -2,12 +2,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 
-const redirects = new Set([
-  "http://localhost:5290/__dev/app/yandex-callback.html",
-  "http://127.0.0.1:5290/__dev/app/yandex-callback.html",
-  "https://mtp-test.twiling.ru/yandex-callback.html",
-  "https://mtp.twiling.ru/yandex-callback.html"
-]);
+function isValidCallbackUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      parsed.pathname.endsWith("/yandex-callback.html")
+    );
+  } catch {
+    return false;
+  }
+}
 
 /** Only these public values may enter browser defines; other environment values are ignored. */
 export function cloudPublicDefines(root, { environment = process.env, loadLocal = true } = {}) {
@@ -28,8 +33,8 @@ export function cloudPublicDefines(root, { environment = process.env, loadLocal 
     throw new Error(
       "MTP_PUBLIC_YANDEX_CLIENT_ID must contain 32 lowercase hexadecimal characters."
     );
-  if (redirectUri && !redirects.has(redirectUri))
-    throw new Error("MTP_PUBLIC_YANDEX_REDIRECT_URI must match a registered callback.");
+  if (redirectUri && !isValidCallbackUrl(redirectUri))
+    throw new Error("MTP_PUBLIC_YANDEX_REDIRECT_URI must point to a valid /yandex-callback.html.");
   return {
     ...(clientId === undefined ? {} : { __MTP_YANDEX_CLIENT_ID__: JSON.stringify(clientId) }),
     ...(redirectUri === undefined

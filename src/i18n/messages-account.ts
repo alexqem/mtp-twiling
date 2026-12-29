@@ -18,7 +18,9 @@ export const accountMessages = {
     "History, drawings and images stay in your browser. Clearing site data deletes local saves.",
   "Для переноса настроек и разметки между устройствами можно подключить личное облако в настройках. История свечей остаётся локальной и экспортируется отдельно в JSON.":
     "Connect your personal cloud in settings to move settings and drawings between devices. Candle history stays local and can be exported separately as JSON.",
-  "Помощь всегда доступна в меню MTP Twiling.": "Help is always available in the MTP Twiling menu.",
+  "Помощь всегда доступна в меню MTP Terminal.": "Help is always available in the MTP Terminal menu.",
+  "Котировки Т‑Банка подключены на сервере. Настройки графиков сохраняются в cookies.":
+    "T-Bank quotes are connected via server proxy. Chart settings are saved in browser cookies.",
   "Ссылки приложения": "Application links",
   Конфиденциальность: "Privacy",
   "Сертификат Т‑Банка": "T-Bank certificate",
@@ -27,7 +29,7 @@ export const accountMessages = {
   "Тикер или название инструмента": "Ticker or instrument name",
   "Инструменты не найдены": "No instruments found",
   "Выбрать все интервалы инструмента": "Select all intervals for this instrument",
-  "Добро пожаловать в MTP TWILING": "Welcome to MTP TWILING",
+  "Добро пожаловать в MTP Terminal": "Welcome to MTP Terminal",
   "Личный терминал для графиков, индикаторов и разметки.":
     "A personal workspace for charts, indicators and drawings.",
   "Инструменты Т‑Банка, Bybit и OKX можно найти через поиск.":

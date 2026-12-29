@@ -2,6 +2,7 @@ import type { ChartAdapter } from "../../charts/adapter.js";
 import type { Candle } from "../../model/types.js";
 import type { MarketClient } from "../../services/market-client.js";
 import { DEFAULT_CHART_SETTINGS, DEFAULT_INDICATORS, PERIOD_LABELS } from "./state.js";
+import { DEFAULT_TERMINAL_CONFIG } from "../../config/constants.js";
 import { t } from "../../i18n/messages.js";
 import type { TerminalPreferences, TerminalState } from "./state.js";
 import { selectedMarketRow } from "../../model/selected-instrument.js";
@@ -28,15 +29,8 @@ export interface SessionBridge extends TerminalBridge {
   captureCameraViews?: () => Promise<void>;
 }
 export const defaultPreferences = (): TerminalPreferences => ({
-  locale: "ru",
-  timeZone: "Europe/Moscow",
-  rightPanelCollapsed: false,
-  rightPanelTab: "watchlist",
-  symbol: "GAZP",
-  timeframe: "1d",
-  engine: "tradingview",
+  ...DEFAULT_TERMINAL_CONFIG,
   indicators: { ...DEFAULT_INDICATORS },
-  rangeDays: 365,
   chartSettings: { ...DEFAULT_CHART_SETTINGS }
 });
 export const errorText = (error: unknown): string =>

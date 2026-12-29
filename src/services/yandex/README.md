@@ -8,7 +8,7 @@ host и точный `acceptedRevision` из commit callback.
 OAuth-приложение зарегистрировано отдельным исполнителем. Публичный ClientID:
 `5eb8206c526a4c5593716703d091fa8d`. Единственное право — `cloud_api:disk.app_folder`. Callback —
 `/__dev/app/yandex-callback.html` на localhost/127.0.0.1:5290 и `/yandex-callback.html` на
-`mtp-test.twiling.ru`/`mtp.twiling.ru`. Страница должна загружать обычный app shell; callback
+выбранном пользовательском домене. Страница должна загружать обычный app shell; callback
 обрабатывает включённый provider после готовности canonical workspace. Клиентский secret не нужен.
 
 Authorization Code + PKCE S256, `state`/verifier в sessionStorage на 10 минут; URL очищается до

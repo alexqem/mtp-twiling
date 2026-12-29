@@ -1,9 +1,9 @@
 {
   "id": "./",
-  "name": "MTP TWILING",
-  "short_name": "MTP TWILING",
+  "name": "MTP Terminal",
+  "short_name": "MTP Terminal",
   "lang": "ru",
-  "description": "Личные графики, индикаторы и котировки Т‑Банка",
+  "description": "Веб-терминал графиков и котировок Т‑Инвестиций, Bybit и OKX с линиями MTP",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -94,6 +94,7 @@ export const selectAccountState = (state: TerminalState) => ({
   owner: state.owner,
   name: state.name,
   authenticated: state.authenticated,
+  serverManagedAuth: !!state.serverManagedAuth,
   status: state.status,
   error: state.error,
   initialAccountSection: state.initialAccountSection,

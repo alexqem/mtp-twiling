@@ -23,32 +23,12 @@ import type { MarketProviderRef } from "../../model/market-provider.js";
 import { formatClock, formatNumber } from "../../i18n/format.js";
 import type { DrawingSettingsPreview } from "./drawing-settings-preview.js";
 import type { DrawingCreationDraft } from "./drawing-creation-draft.js";
-export const DEFAULT_INDICATORS: IndicatorFlags = {
-  ma: false,
-  ema: false,
-  volume: true,
-  mtp160: true,
-  mtp440: true,
-  mtp640: false,
-  mtpAll: false
-};
-export const DEFAULT_CHART_SETTINGS: ChartSettings = {
-  grid: true,
-  upColor: "#53b987",
-  downColor: "#eb4d5c",
-  wickUpColor: "#336854",
-  wickDownColor: "#7f323f",
-  borderUpColor: "#53b987",
-  borderDownColor: "#eb4d5c",
-  borderVisible: true,
-  bodyVisible: true,
-  wickVisible: true,
-  candlePaletteVersion: 1,
-  scaleFontSize: 11,
-  showLegend: true,
-  priceLine: true,
-  showCandleCountdown: true
-};
+import {
+  DEFAULT_CHART_APPEARANCE,
+  DEFAULT_INDICATOR_FLAGS
+} from "../../config/constants.js";
+export const DEFAULT_INDICATORS: IndicatorFlags = DEFAULT_INDICATOR_FLAGS;
+export const DEFAULT_CHART_SETTINGS: ChartSettings = DEFAULT_CHART_APPEARANCE;
 export const INDICATOR_NAMES: Record<IndicatorKey, string> = {
   volume: "Объём",
   mtpAll: "MTP 0–640",
@@ -127,6 +107,7 @@ export interface TerminalState {
   owner: string;
   name: string;
   authenticated: boolean;
+  serverManagedAuth?: boolean;
   status: string;
   error: string | null;
   watchlistStartup?: "loading" | "ready" | "error";

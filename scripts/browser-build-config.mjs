@@ -2,6 +2,21 @@ import { copyFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { lightweightNativeRectPlugin } from "./lightweight-native-rect-plugin.mjs";
 
+export const INSTALL_ENTRYPOINTS = ["src/pwa-install-entry.ts"];
+
+export const BROWSER_ENTRYPOINTS = [
+  "src/app-entry.ts",
+  "src/recover-chart-view.ts",
+  "src/model/history-codec.ts",
+  "src/model/market-model.ts",
+  "src/model/mtp.ts",
+  "src/model/mtp-raster-worker.ts",
+  "src/model/drawing-model.ts",
+  "src/model/backup-format.ts"
+];
+
+export const SERVER_ENTRYPOINT = "server/index.ts";
+
 export const installEntryPoints = { "pwa-install-entry": "src/pwa-install-entry.ts" };
 export const browserEntryPoints = {
   "app-entry": "src/main.tsx",
@@ -28,6 +43,16 @@ export function browserBuildOptions(root, outdir) {
   };
 }
 
+export function bunBrowserBuildOptions(root, outdir) {
+  return {
+    root,
+    outdir,
+    target: "browser",
+    minify: true,
+    plugins: [lightweightNativeRectPlugin(root)]
+  };
+}
+
 export async function copyBrowserLicenses(root, outdir) {
   await mkdir(join(outdir, "licenses"), { recursive: true });
   for (const [dependency, files] of [
@@ -35,15 +60,16 @@ export async function copyBrowserLicenses(root, outdir) {
     ["klinecharts", ["LICENSE", "NOTICE"]],
     ["react", ["LICENSE"]],
     ["react-dom", ["LICENSE"]]
-  ])
+  ]) {
     for (const file of files) {
       try {
         await copyFile(
           join(root, "node_modules", dependency, file),
-          join(outdir, "licenses", dependency + "-" + file + ".txt")
+          join(outdir, "licenses", `${dependency}-${file}.txt`)
         );
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
       }
     }
+  }
 }

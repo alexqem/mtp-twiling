@@ -29,6 +29,7 @@ import type {
 import { errorMessage, list, normaliseInstrument, object, text } from "./types.js";
 
 import { BankError, BankTransport } from "./tbank-transport.js";
+import { isServerManagedToken, SERVER_AUTH } from "../config/constants.js";
 export { BankError } from "./tbank-transport.js";
 
 import type {
@@ -136,7 +137,9 @@ export class TBankClient extends EventTarget {
     return this.transport.request(service, method, body, signal);
   }
   async start(): Promise<BankSnapshot> {
-    this.owner = this.workspaceOwner ?? (await profileKey(this.token));
+    this.owner =
+      this.workspaceOwner ??
+      (isServerManagedToken(this.token) ? SERVER_AUTH.ownerKey : await profileKey(this.token));
     await this.request("MarketDataService", "GetLastPrices", { instrumentId: ["SBER_TQBR"] });
     this.authenticated = true;
     const cached = await this.cache.loadMarket(this.owner);
@@ -471,7 +474,9 @@ export class TBankClient extends EventTarget {
       ticker: row.ticker,
       timeframe,
       candles: bars.filter((bar) => bar.timestamp >= range.from && bar.timestamp <= range.to),
-      source: "Т‑Инвестиции · напрямую",
+      source: isServerManagedToken(this.token)
+        ? "Т‑Инвестиции · сервер"
+        : "Т‑Инвестиции · напрямую",
       cached: !!cached.length,
       requests: pieces.length,
       requestedRangeCovered: this.authenticated && historyRangeCovered(range, pieces, coverage)
