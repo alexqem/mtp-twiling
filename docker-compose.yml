@@ -1,0 +1,20 @@
+services:
+  mtp-terminal:
+    build: .
+    container_name: mtp-terminal
+    restart: unless-stopped
+    ports:
+      - "${BIND_HOST:-127.0.0.1}:${PORT:-5210}:5210"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "5210"
+      BASE_PATH: "${BASE_PATH:-}"
+      TBANK_TOKEN_FILE: "/run/secrets/tbank"
+      NODE_EXTRA_CA_CERTS: "/etc/ssl/certs/ca-certificates.crt"
+    volumes:
+      - "${TBANK_TOKEN_FILE:-./.tbank}:/run/secrets/tbank:ro"
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"

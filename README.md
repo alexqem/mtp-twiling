@@ -1,73 +1,79 @@
 # MTP Terminal
 
-Веб-терминал для графиков, индикаторов и котировок российского рынка (Т‑Инвестиции) и крипты (Bybit, OKX). Два движка графика — TradingView Lightweight Charts и KLineChart, 13 таймфреймов, разметка, мультиграфик и линии MTP.
+Веб-терминал для графиков, индикаторов и котировок Т‑Инвестиций, Bybit и OKX. Два движка (Lightweight Charts и KLineChart), 13 таймфреймов, разметка, мультиграфик и линии MTP.
 
-Форк проекта [twilingway/mtp-twiling](https://github.com/twilingway/mtp-twiling), переделанный для постоянной работы на своём сервере и домене.
+Форк [twilingway/mtp-twiling](https://github.com/twilingway/mtp-twiling), переделанный для постоянной работы на своём сервере и домене.
 
 ## Что изменено в форке
 
-- **Серверный прокси Т‑Инвестиций на Bun.** Ключ читается на сервере (из файла `.tbank` или переменной `TBANK_TOKEN`) и не уходит в браузер. Интерфейс не спрашивает токен и работает сразу после открытия страницы. Сертификат Минцифры ставится один раз на сервере, а не на каждом устройстве.
-- **Сборка и запуск через Bun.** Фронтенд (ESM + code splitting + worker) и сервер (`dist/server.js`) собираются через `Bun.build`.
-- **Настройки графиков в cookies.** Таймфрейм, движок, палитра, индикаторы, язык, часовой пояс и настройки панелей пишутся в браузерные cookies (`SameSite=Lax`, с авто-разбиением при большом объёме) вместе с локальным хранилищем.
-- **Линии MTP по умолчанию на любом графике.** Комбинированный слой MTP (0–640) включается сразу и на основном графике, и на всех дополнительных панелях.
-- **Без привязки к чужим доменам.** Константы вынесены в `src/config/constants.ts` и `server/constants.ts`.
+- **Серверный прокси Т‑Инвестиций на Bun.** Токен лежит на сервере (`.tbank` или `TBANK_TOKEN`), в браузер не попадает, интерфейс ключ не спрашивает. Корневой сертификат Минцифры уже встроен в Docker-образ.
+- **Сборка и запуск на Bun.** Фронтенд и сервер (`dist/server.js`) собираются через `Bun.build`.
+- **Склеенный фьючерс кофе `KC1!` по умолчанию.** История склеивается по экспирациям контрактов, живые цены и WebSocket идут с актуального фронт-контракта.
+- **Линии MTP по умолчанию на любом графике** (основном и дополнительных панелях).
+- **Настройки графиков пишутся в cookies браузера** (`SameSite=Lax`).
+- **Минимум логов.** Docker-логи ограничены (`1m × 2` файла), сервер не пишет access-спам.
 
-## Требования
-
-- [Bun](https://bun.sh/) 1.2+
-- Read-only токен Т‑Инвестиций (файл `.tbank` или переменная окружения `TBANK_TOKEN`)
-- Корневой сертификат Минцифры (`Russian Trusted Root CA`), если на сервере его ещё нет — нужен для TLS к `invest-public-api.tbank.ru`
-
-## Быстрый старт
+## Запуск в Docker
 
 ```bash
-bun install
-bun run build
+git clone https://github.com/alexqem/mtp-twiling.git && cd mtp-twiling
+echo "t.ВАШ_READ_ONLY_ТОКЕН" > .tbank && chmod 600 .tbank
+docker compose up -d --build
 ```
 
-Положите read-only токен Т‑Инвестиций в `.tbank` (права `600`) или укажите путь через `TBANK_TOKEN_FILE`:
+Терминал доступен на `http://127.0.0.1:5210/`.
+
+Если файл с токеном лежит в другом месте, создайте `.env`:
+
+```env
+TBANK_TOKEN_FILE=/path/to/.tbank
+PORT=5210
+```
+
+Обновление после `git pull`:
 
 ```bash
-chmod 600 ~/.tbank
-NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
-  TBANK_TOKEN_FILE=~/.tbank \
-  PORT=5210 \
-  bun run start
+docker compose up -d --build
 ```
 
-Терминал поднимется на `http://127.0.0.1:5210/`.
+## Ручной запуск через PM2 (альтернатива Docker)
 
-## Переменные окружения
+Нужны Bun 1.2+, PM2 и установленный в системе `Russian Trusted Root CA`:
 
-| Переменная | По умолчанию | Назначение |
-| --- | --- | --- |
-| `HOST` | `127.0.0.1` | Интерфейс прослушивания |
-| `PORT` | `5210` | Порт HTTP/WebSocket-сервера |
-| `BASE_PATH` | *(пусто)* | Префикс пути, если приложение висит не в корне |
-| `TBANK_TOKEN` | — | Токен Т‑Инвестиций напрямую (приоритет выше файла) |
-| `TBANK_TOKEN_FILE` | `./.tbank`, затем `~/.tbank` | Путь к файлу с токеном |
-| `NODE_EXTRA_CA_CERTS` | — | Путь к CA bundle с Russian Trusted Root CA |
+```bash
+bun install && bun run build
+pm2 start ecosystem.config.cjs
+```
 
-## Деплой на свой домен (systemd + Nginx)
+Конфиг [ecosystem.config.cjs](ecosystem.config.cjs) отправляет stdout в `/dev/null` и пишет только ошибки в `logs/error.log`.
 
-1. Добавьте корневой сертификат Минцифры в систему:
-   ```bash
-   curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
-     -o /usr/local/share/ca-certificates/russian-trusted-root-ca.crt
-   sudo update-ca-certificates
-   ```
-2. Заведите `systemd`-сервис, который запускает `bun run dist/server.js` с `NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt` и `TBANK_TOKEN_FILE=/path/to/.tbank`.
-3. Проксируйте домен через Nginx на `127.0.0.1:5210` с поддержкой WebSocket (`Upgrade` / `Connection`) для `/api/tbank/ws`.
+## Проксирование через Nginx
+
+```nginx
+location /api/tbank/ws {
+    proxy_pass http://127.0.0.1:5210;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 3600s;
+    proxy_buffering off;
+}
+
+location / {
+    proxy_pass http://127.0.0.1:5210;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_buffering off;
+}
+```
 
 ## Архитектура
 
-- `src/config/constants.ts` — общие константы приложения, дефолтные индикаторы и настройки графиков.
-- `src/services/chart-settings-cookie.ts` — хранение настроек графиков и панелей в cookies.
-- `src/services/tbank-transport.ts` — транспорт Т‑Инвестиций (автоматически ходит через `/api/tbank/*`, когда токен настроен на сервере).
-- `server/` — серверный бандл на Bun (`constants.ts`, `token.ts`, `tbank-proxy.ts`, `static.ts`, `index.ts`). Прокси пропускает только read-only сервисы `MarketDataService` и `InstrumentsService`.
-- `scripts/build.mjs` — сборка браузерных бандлов и `dist/server.js` через `Bun.build`.
+- `src/config/constants.ts` и `server/constants.ts` — константы приложения, дефолтные индикаторы и настройки прокси.
+- `src/services/chart-settings-cookie.ts` — сохранение настроек графиков и панелей в cookies.
+- `server/` — Bun-сервер (статика + read-only прокси `MarketDataService`/`InstrumentsService` + склейка `KC1!`).
+- `scripts/build.mjs` — сборка фронтенда и `dist/server.js` через `Bun.build`.
 
 ## Лицензии
 
-Lightweight Charts и KLineChart — Apache 2.0 ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), React — MIT.
-Торговые операции не поддерживаются — только котировки, графики и разметка.
+Lightweight Charts и KLineChart — Apache 2.0 ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), React — MIT. Торговые операции не поддерживаются.
