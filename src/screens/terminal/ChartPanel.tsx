@@ -53,6 +53,7 @@ export function ChartPanel({
     price = metrics.find((metric) => metric.key === "price"),
     headingHeight = price ? Math.max(0, price.height - scrollTop - 2) : undefined,
     available = marketAvailable(state),
+    startingUp = !available && (state.watchlistStartup === "loading" || !state.ready),
     p = state.preferences,
     row = selectedMarketRow(state.rows, p),
     ohlcMode = ohlcDisplayMode(p.chartSettings),
@@ -236,24 +237,28 @@ export function ChartPanel({
               <div className="chart-message" id={slot === 1 ? "chart-message" : undefined}>
                 <span className="message-icon">⌃</span>
                 <h2>
-                  {!available
-                    ? t("Ваш рынок. Ваш график.")
-                    : !state.rows.length
-                      ? t("Добавьте инструмент")
-                      : state.historyViewReady === false
-                        ? t("Не удалось восстановить окно графика")
-                        : t("История недоступна")}
+                  {startingUp
+                    ? t("Загружаем котировки…")
+                    : !available
+                      ? t("Ваш рынок. Ваш график.")
+                      : !state.rows.length
+                        ? t("Добавьте инструмент")
+                        : state.historyViewReady === false
+                          ? t("Не удалось восстановить окно графика")
+                          : t("История недоступна")}
                 </h2>
                 <p>
-                  {!available
-                    ? t(
-                        "Bybit и OKX доступны без ключа. Для российских инструментов подключите Т‑Банк."
-                      )
-                    : !state.rows.length
-                      ? t("Нажмите + в списке котировок, чтобы открыть график.")
-                      : systemText(state.historyHelp)}
+                  {startingUp
+                    ? t("Подключаемся к потоку котировок…")
+                    : !available
+                      ? t(
+                          "Bybit и OKX доступны без ключа. Для российских инструментов подключите Т‑Банк."
+                        )
+                      : !state.rows.length
+                        ? t("Нажмите + в списке котировок, чтобы открыть график.")
+                        : systemText(state.historyHelp)}
                 </p>
-                {!available && slot === 1 && (
+                {!available && !startingUp && slot === 1 && (
                   <button
                     id="connect-chart"
                     className="primary-button"

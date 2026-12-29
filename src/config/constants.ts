@@ -88,7 +88,7 @@ export const DEFAULT_TERMINAL_CONFIG = {
   timeZone: "Europe/Moscow",
   rightPanelCollapsed: false,
   rightPanelTab: "watchlist" as const,
-  symbol: "GAZP",
+  symbol: "KC1!",
   timeframe: "1d" as Timeframe,
   engine: "tradingview" as const,
   rangeDays: 365

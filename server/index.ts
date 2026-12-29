@@ -7,6 +7,7 @@ import {
   createTBankWebSocketHandler,
   handleTBankRest,
   handleTBankStatus,
+  warmUpTBankCache,
   type ProxySocketData
 } from "./tbank-proxy.ts";
 import { handleStaticRequest } from "./static.ts";
@@ -25,6 +26,7 @@ const host = process.env.HOST?.trim() || SERVER_DEFAULTS.host;
 const port = Number(process.env.PORT || SERVER_DEFAULTS.port);
 const basePath = (process.env.BASE_PATH || "").replace(/\/$/, "");
 const tbankToken = loadServerToken(rootDir);
+warmUpTBankCache(tbankToken);
 
 function stripBasePath(pathname: string): string {
   if (basePath && pathname.startsWith(`${basePath}/`)) {
@@ -53,7 +55,9 @@ const server = Bun.serve<ProxySocketData>({
         data: {
           upstream: null,
           queue: [],
-          closed: false
+          closed: false,
+          frontUid: null,
+          tracks: { price: false, candle: false }
         }
       });
       if (upgraded) return undefined;

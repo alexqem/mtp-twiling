@@ -22,7 +22,22 @@ export const TBANK_UPSTREAM = {
   requestTimeoutMs: 25_000,
   maxBodyBytes: 256 * 1024,
   wsSubprotocol: "json",
-  wsMaxQueuedMessages: 64
+  wsMaxQueuedMessages: 64,
+  catalogCacheTtlMs: 10 * 60 * 1000
+} as const;
+
+export const CONTINUOUS_COFFEE = {
+  uid: "00000000-0000-4000-8000-00000000c0fe",
+  figi: "FUTKC1CONTINUOUS",
+  ticker: "KC1!",
+  name: "Кофе (склейка)",
+  basicAsset: "Кофе",
+  tickerPattern: /^KC[FGHJKMNQUVXZ]\d{1,2}$/i,
+  searchPattern: /(?:kc1!?|coffee|кофе|^kc$)/i,
+  currency: "usd",
+  classCode: "SPBFUT",
+  exchange: "forts_futures_weekend",
+  earliestCandleIso: "2025-05-20T00:00:00Z"
 } as const;
 
 export const MIME_TYPES: Readonly<Record<string, string>> = {

@@ -154,7 +154,7 @@ export class TBankClient extends EventTarget {
     this.catalog = catalog;
     const watchlist = await this.cache.loadWatchlist(this.owner);
     this.rows =
-      watchlist !== undefined
+      watchlist && watchlist.length > 0
         ? watchlist
         : resolveWatchlist(catalog.shares, catalog.futures, catalog.indicatives);
     this.candleStream.keepRows(new Set(this.rows.flatMap((row) => (row.uid ? [row.uid] : []))));

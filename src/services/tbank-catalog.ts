@@ -12,7 +12,8 @@ export async function loadBankCatalog(
   now = Date.now()
 ): Promise<Catalog> {
   const cached = await cache.loadCatalog();
-  const stale = !cached || now - cached.at > 86400000;
+  const hasContinuousCoffee = cached?.futures.some((item) => item.ticker === "KC1!") ?? false;
+  const stale = !cached || now - cached.at > 86400000 || !hasContinuousCoffee;
   const methods = stale
     ? ["Shares", "Futures", "Indicatives", "Currencies"]
     : cached.currencies === undefined

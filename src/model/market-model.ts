@@ -8,6 +8,14 @@ interface WatchlistItem {
   note?: string;
 }
 export const WATCHLIST: WatchlistItem[] = [
+  {
+    symbol: "KC1!",
+    name: "Кофе (склейка)",
+    type: "future",
+    color: "#b57c43",
+    mark: "К",
+    note: "Склеенный фьючерс на кофе MOEX (KC1!)"
+  },
   { symbol: "SBER", name: "Сбербанк", color: "#21a675", mark: "С" },
   { symbol: "GAZP", name: "Газпром", color: "#008fc7", mark: "Г" },
   { symbol: "NVTK", name: "НОВАТЭК", color: "#1759a6", mark: "Н" },
@@ -76,16 +84,34 @@ export function resolveWatchlist(
   return WATCHLIST.map((item) => {
     let candidates;
     if (item.type === "future") {
-      candidates = futures
-        .filter(
-          (i) =>
-            /^(NG)([FGHJKMNQUVXZ]\d{1,2}|-)/i.test(i.ticker ?? "") &&
-            new Date(i.expirationDate ?? "").getTime() > now.getTime()
-        )
-        .sort(
-          (a, b) =>
-            new Date(a.expirationDate ?? "").getTime() - new Date(b.expirationDate ?? "").getTime()
-        );
+      if (item.symbol === "KC1!") {
+        const continuous = futures.find((i) => i.ticker?.toUpperCase() === "KC1!");
+        candidates = continuous
+          ? [continuous]
+          : futures
+              .filter(
+                (i) =>
+                  /^KC[FGHJKMNQUVXZ]\d{1,2}$/i.test(i.ticker ?? "") &&
+                  new Date(i.expirationDate ?? "").getTime() > now.getTime()
+              )
+              .sort(
+                (a, b) =>
+                  new Date(a.expirationDate ?? "").getTime() -
+                  new Date(b.expirationDate ?? "").getTime()
+              );
+      } else {
+        candidates = futures
+          .filter(
+            (i) =>
+              /^(NG)([FGHJKMNQUVXZ]\d{1,2}|-)/i.test(i.ticker ?? "") &&
+              new Date(i.expirationDate ?? "").getTime() > now.getTime()
+          )
+          .sort(
+            (a, b) =>
+              new Date(a.expirationDate ?? "").getTime() -
+              new Date(b.expirationDate ?? "").getTime()
+          );
+      }
     } else if (item.type === "index") {
       candidates = indicatives.filter((i) => i.ticker?.toUpperCase() === item.symbol);
     } else {
@@ -115,9 +141,11 @@ export function resolveWatchlist(
       changePercent: null,
       availability: instrument ? "pending" : "unavailable",
       note:
-        item.type === "future" && instrument
-          ? `${instrument.ticker} · ближайший контракт, не склейка NG1!`
-          : (item.note ?? (instrument ? null : "Не найден в каталоге Т‑Инвестиций"))
+        item.symbol === "KC1!"
+          ? (item.note ?? null)
+          : item.type === "future" && instrument
+            ? `${instrument.ticker} · ближайший контракт, не склейка NG1!`
+            : (item.note ?? (instrument ? null : "Не найден в каталоге Т‑Инвестиций"))
     };
   });
 }

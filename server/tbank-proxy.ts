@@ -1,11 +1,27 @@
 import type { ServerWebSocket, WebSocketHandler } from "bun";
 import { API_ROUTES, CACHE_CONTROL, SECURITY_HEADERS, TBANK_UPSTREAM } from "./constants.ts";
+import {
+  cloneContinuousQuotes,
+  fetchContinuousCoffeeCandles,
+  getContinuousCoffeeState,
+  injectContinuousIntoFindPayload,
+  injectContinuousIntoFuturesPayload,
+  isContinuousCoffeeId,
+  rewriteRestRequestIds,
+  rewriteWsClientPayload,
+  rewriteWsUpstreamPayload
+} from "./continuous-futures.ts";
 
 export interface ProxySocketData {
   upstream: WebSocket | null;
   queue: string[];
   closed: boolean;
+  frontUid: string | null;
+  tracks: { price: boolean; candle: boolean };
 }
+
+const CACHEABLE_CATALOG_METHODS = new Set(["Shares", "Futures", "Indicatives", "Currencies"]);
+const catalogCache = new Map<string, { body: string; at: number }>();
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
@@ -19,8 +35,25 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
   });
 }
 
+function parseJsonObject(raw: string): Record<string, unknown> {
+  if (!raw.trim()) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 export function handleTBankStatus(token: string | null): Response {
   return jsonResponse({ configured: Boolean(token) });
+}
+
+export function warmUpTBankCache(token: string | null): void {
+  if (!token) return;
+  void getContinuousCoffeeState(token).catch(() => undefined);
 }
 
 export async function handleTBankRest(
@@ -60,6 +93,60 @@ export async function handleTBankRest(
     return jsonResponse({ error: "Payload too large" }, 413);
   }
 
+  const bodyObj = parseJsonObject(bodyText);
+
+  if (service === "InstrumentsService" && CACHEABLE_CATALOG_METHODS.has(method)) {
+    const cacheKey = `${method}:${bodyText}`;
+    const hit = catalogCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < TBANK_UPSTREAM.catalogCacheTtlMs) {
+      return new Response(hit.body, {
+        status: 200,
+        headers: {
+          ...SECURITY_HEADERS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": CACHE_CONTROL.noStore
+        }
+      });
+    }
+  }
+
+  if (service === "InstrumentsService" && method === "GetInstrumentBy") {
+    if (isContinuousCoffeeId(bodyObj.id)) {
+      const state = await getContinuousCoffeeState(token);
+      if (state) return jsonResponse({ instrument: state.syntheticInstrument });
+    }
+  }
+
+  if (service === "MarketDataService" && method === "GetCandles") {
+    if (isContinuousCoffeeId(bodyObj.instrumentId)) {
+      try {
+        const stitched = await fetchContinuousCoffeeCandles(bodyObj, token);
+        return jsonResponse(stitched);
+      } catch {
+        return jsonResponse({ error: "Upstream T-Bank continuous candles failed" }, 502);
+      }
+    }
+  }
+
+  let outgoingBody = bodyText || "{}";
+  let continuousQuoteKey: "lastPrices" | "closePrices" | null = null;
+  let frontUid: string | null = null;
+
+  if (
+    service === "MarketDataService" &&
+    (method === "GetLastPrices" || method === "GetClosePrices")
+  ) {
+    const state = await getContinuousCoffeeState(token);
+    if (state) {
+      const { rewritten, hadContinuous } = rewriteRestRequestIds(bodyObj, state.front.uid);
+      if (hadContinuous) {
+        outgoingBody = JSON.stringify(rewritten);
+        frontUid = state.front.uid;
+        continuousQuoteKey = method === "GetLastPrices" ? "lastPrices" : "closePrices";
+      }
+    }
+  }
+
   const upstreamUrl = `${TBANK_UPSTREAM.restBase}${service}/${method}`;
   try {
     const upstream = await fetch(upstreamUrl, {
@@ -68,11 +155,35 @@ export async function handleTBankRest(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json"
       },
-      body: bodyText || "{}",
+      body: outgoingBody,
       signal: AbortSignal.timeout(TBANK_UPSTREAM.requestTimeoutMs)
     });
 
-    const responseBody = await upstream.text();
+    let responseBody = await upstream.text();
+    if (upstream.ok) {
+      if (service === "InstrumentsService" && method === "Futures") {
+        const state = await getContinuousCoffeeState(token);
+        const enriched = injectContinuousIntoFuturesPayload(parseJsonObject(responseBody), state);
+        responseBody = JSON.stringify(enriched);
+      } else if (service === "InstrumentsService" && method === "FindInstrument") {
+        const state = await getContinuousCoffeeState(token);
+        const query = typeof bodyObj.query === "string" ? bodyObj.query : "";
+        const enriched = injectContinuousIntoFindPayload(query, parseJsonObject(responseBody), state);
+        responseBody = JSON.stringify(enriched);
+      } else if (continuousQuoteKey && frontUid) {
+        const enriched = cloneContinuousQuotes(
+          parseJsonObject(responseBody),
+          frontUid,
+          continuousQuoteKey
+        );
+        responseBody = JSON.stringify(enriched);
+      }
+
+      if (service === "InstrumentsService" && CACHEABLE_CATALOG_METHODS.has(method)) {
+        catalogCache.set(`${method}:${bodyText}`, { body: responseBody, at: Date.now() });
+      }
+    }
+
     const headers: Record<string, string> = {
       ...SECURITY_HEADERS,
       "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
@@ -108,46 +219,66 @@ export function createTBankWebSocketHandler(
         return;
       }
 
-      const upstream = new WebSocket(TBANK_UPSTREAM.streamUrl, [
-        TBANK_UPSTREAM.wsSubprotocol,
-        token
-      ]);
-      client.data.upstream = upstream;
+      void getContinuousCoffeeState(token)
+        .then((state) => {
+          if (client.data.closed) return;
+          client.data.frontUid = state?.front.uid ?? null;
 
-      upstream.onopen = () => {
-        if (client.data.closed) {
-          closeSafe(upstream, 1000);
-          return;
-        }
-        const pending = client.data.queue.splice(0);
-        for (const payload of pending) upstream.send(payload);
-      };
+          const upstream = new WebSocket(TBANK_UPSTREAM.streamUrl, [
+            TBANK_UPSTREAM.wsSubprotocol,
+            token
+          ]);
+          client.data.upstream = upstream;
 
-      upstream.onmessage = (event) => {
-        if (client.data.closed || typeof event.data !== "string") return;
-        client.send(event.data);
-      };
+          upstream.onopen = () => {
+            if (client.data.closed) {
+              closeSafe(upstream, 1000);
+              return;
+            }
+            const pending = client.data.queue.splice(0);
+            for (const payload of pending) {
+              const out = client.data.frontUid
+                ? rewriteWsClientPayload(payload, client.data.frontUid, client.data.tracks)
+                : payload;
+              upstream.send(out);
+            }
+          };
 
-      upstream.onerror = () => {
-        if (!client.data.closed) client.close(1011, "Upstream error");
-      };
+          upstream.onmessage = (event) => {
+            if (client.data.closed || typeof event.data !== "string") return;
+            const frames = client.data.frontUid
+              ? rewriteWsUpstreamPayload(event.data, client.data.frontUid, client.data.tracks)
+              : [event.data];
+            for (const frame of frames) client.send(frame);
+          };
 
-      upstream.onclose = (event) => {
-        client.data.upstream = null;
-        if (client.data.closed) return;
-        const code =
-          event.code >= 1000 && event.code <= 4999 && event.code !== 1005 && event.code !== 1006
-            ? event.code
-            : 1000;
-        client.close(code, event.reason);
-      };
+          upstream.onerror = () => {
+            if (!client.data.closed) client.close(1011, "Upstream error");
+          };
+
+          upstream.onclose = (event) => {
+            client.data.upstream = null;
+            if (client.data.closed) return;
+            const code =
+              event.code >= 1000 && event.code <= 4999 && event.code !== 1005 && event.code !== 1006
+                ? event.code
+                : 1000;
+            client.close(code, event.reason);
+          };
+        })
+        .catch(() => {
+          if (!client.data.closed) client.close(1011, "Upstream initialization failed");
+        });
     },
 
     message(client: ServerWebSocket<ProxySocketData>, message: string | Buffer) {
       const payload = typeof message === "string" ? message : message.toString("utf8");
       const upstream = client.data.upstream;
       if (upstream?.readyState === WebSocket.OPEN) {
-        upstream.send(payload);
+        const out = client.data.frontUid
+          ? rewriteWsClientPayload(payload, client.data.frontUid, client.data.tracks)
+          : payload;
+        upstream.send(out);
         return;
       }
       if (client.data.queue.length < TBANK_UPSTREAM.wsMaxQueuedMessages) {
